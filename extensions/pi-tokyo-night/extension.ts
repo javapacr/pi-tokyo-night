@@ -45,6 +45,8 @@ import {
   type LiveSessionUsage,
 } from "./ui/status-bar";
 import { StatusRenderCache } from "./ui/status-render-cache";
+import { buildExtensionStatusRow, collectExtensionStatuses } from "./ui/extension-statuses";
+import { resolveIcons } from "./ui/icons";
 import { RefreshScheduler } from "./ui/refresh-scheduler";
 import { RenderRecoveryCoordinator } from "./ui/render-recovery";
 import {
@@ -53,6 +55,7 @@ import {
 } from "./ui/frame-layout";
 import {
   createTokyoNightPalette,
+  DEFAULT_TOKYO_NIGHT_PALETTE,
   type TokyoNightThemePalette,
 } from "./ui/theme-palette";
 import { renderWorkingText } from "./ui/working-shimmer";
@@ -991,6 +994,11 @@ export function registerTokyoNightExtension(
       const codexUsage = showQuota && config.codexQuota ? codexUsageStore.getSnapshot() : undefined;
       if (showQuota && config.kimiQuota) expireKimiSnapshot(session);
       const kimiUsage = showQuota && config.kimiQuota ? session.kimiUsageStore.getSnapshot() : undefined;
+      // Statuses from ctx.ui.setStatus join the framed status body; only the
+      // owned footer exposes them, and another footer renders its own.
+      const extensionStatuses = collectExtensionStatuses(
+        session.resources.footer?.data.getExtensionStatuses?.(),
+      );
 
       return session.statusRenderCache.render({
         width: outputWidth,
@@ -1004,6 +1012,7 @@ export function registerTokyoNightExtension(
         codexUsage,
         kimiUsage,
         liveUsageRevision: session.liveUsageRevision,
+        extensionStatuses: extensionStatuses.join("\n"),
       }, () => {
         if (config.statusModules.git) void updateBranch(session);
         const lines = buildStatusLines(
@@ -1035,11 +1044,18 @@ export function registerTokyoNightExtension(
             session.usageRetryTimer.unref?.();
           },
         );
+        const palette = theme ? createTokyoNightPalette(theme) : undefined;
+        lines.push(...buildExtensionStatusRow(
+          extensionStatuses,
+          statusWidth,
+          palette ?? DEFAULT_TOKYO_NIGHT_PALETTE,
+          resolveIcons(config.iconMode),
+        ));
         return buildStatusWidgetLines(
           outputWidth,
           lines,
           config.editorFrame,
-          theme ? createTokyoNightPalette(theme) : undefined,
+          palette,
         );
       });
     };
@@ -1136,6 +1152,7 @@ export function registerTokyoNightExtension(
         invalidate: () => {
           if (session.resources.footer === footer) session.requestStatusRender?.();
         },
+        // Extension statuses render inside the framed status widget instead.
         render: () => [],
         dispose: () => {
           if (session.resources.footer !== footer) return;

@@ -901,3 +901,6 @@ export function shortenPath(p: string): string {
     : windowsDrive ?? (normalized.startsWith("/") ? "/" : "");
   return `${prefix}…/${parts.slice(-2).join("/")}`;
 }
+
+// Segment primitives reused by the extension status row.
+export { buildEndArrow, buildRow, buildTransition, getModuleWidth, type Module };
